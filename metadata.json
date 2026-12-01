@@ -1,0 +1,6 @@
+{
+  "name": "MCA – Mon Verset de l'Année",
+  "description": "Plateforme institutionnelle officielle de la Mission de Christ en Action (MCA) pour la gestion annuelle des thèmes bibliques, le tirage équilibré des versets individuels et la génération d'affiches personnalisées.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

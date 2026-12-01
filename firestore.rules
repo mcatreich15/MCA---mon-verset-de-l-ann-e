@@ -1,0 +1,573 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. GLOBAL SAFETY NET (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. HARDENED GLOBAL PRIMITIVES
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidYear(year) {
+      return year is string && year.size() == 4 && year.matches('^[0-9]{4}$');
+    }
+
+    function isValidHash(h) {
+      return h is string && h.size() == 64 && h.matches('^[a-f0-9]{64}$');
+    }
+
+    function isValidToken(t) {
+      return t is string && t.size() >= 32 && t.size() <= 128 && t.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrapSuperAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'seahudson12@gmail.com';
+    }
+
+    function isAdminDocActive() {
+      return isVerifiedUser()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.active == true;
+    }
+
+    function isAdmin() {
+      return isBootstrapSuperAdmin() || isAdminDocActive();
+    }
+
+    function isSuperAdmin() {
+      return isBootstrapSuperAdmin()
+        || (isAdminDocActive()
+            && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'SUPER_ADMIN');
+    }
+
+    function isEditionOpen(year) {
+      let ed = get(/databases/$(database)/documents/editions/$(year)).data;
+      return ed.isPublished == true
+        && ed.isOpen == true
+        && (!('publicationStatus' in ed) || ed.publicationStatus == 'published');
+    }
+
+    function isValidEmail(val) {
+      return val is string && val.size() >= 5 && val.size() <= 254 && val.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+    }
+
+    function isNonEmptyString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    // 3. ENTITY VALIDATION BLUEPRINTS
+    function isValidAdminUser(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'active', 'createdAt', 'updatedAt', 'createdBy', 'inviteHash'])
+        && data.uid == uid
+        && isValidId(data.uid)
+        && isValidEmail(data.email)
+        && isNonEmptyString(data.displayName, 2, 120)
+        && data.role in ['SUPER_ADMIN', 'ADMIN']
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isOptionalString(data, 'createdBy', 128)
+        && (!('inviteHash' in data) || isValidHash(data.inviteHash));
+    }
+
+    function isValidAdminInvite(data, emailHash) {
+      return data.keys().hasAll(['email', 'emailHash', 'displayName', 'role', 'invitedBy', 'createdAt'])
+        && data.keys().hasOnly(['email', 'emailHash', 'displayName', 'role', 'invitedBy', 'createdAt'])
+        && isValidEmail(data.email)
+        && data.emailHash == emailHash
+        && isValidHash(data.emailHash)
+        && isNonEmptyString(data.displayName, 2, 120)
+        && data.role in ['SUPER_ADMIN', 'ADMIN']
+        && isValidId(data.invitedBy)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidGeneralSettings(data) {
+      return data.keys().hasAll(['organizationName', 'motto', 'officialLogoUrl', 'defaultTranslation', 'privacyPolicyText', 'updatedAt'])
+        && data.keys().hasOnly(['organizationName', 'motto', 'officialLogoUrl', 'defaultTranslation', 'privacyPolicyText', 'contactEmail', 'updatedAt', 'updatedBy'])
+        && isNonEmptyString(data.organizationName, 2, 160)
+        && isNonEmptyString(data.motto, 2, 200)
+        && isNonEmptyString(data.officialLogoUrl, 1, 2048)
+        && isNonEmptyString(data.defaultTranslation, 2, 80)
+        && isNonEmptyString(data.privacyPolicyText, 20, 10000)
+        && isOptionalString(data, 'contactEmail', 254)
+        && isOptionalString(data, 'updatedBy', 128)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPosterTemplate(data, templateId) {
+      return data.keys().hasAll(['id', 'name', 'format', 'width', 'height', 'backgroundType', 'backgroundColor', 'accentColor', 'zones', 'isDefault', 'archived', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'format', 'width', 'height', 'backgroundType', 'presetStyle', 'backgroundImageUrl', 'backgroundColor', 'accentColor', 'secondaryColor', 'logoUrl', 'zones', 'isDefault', 'archived', 'createdAt', 'updatedAt'])
+        && data.id == templateId
+        && isValidId(data.id)
+        && isNonEmptyString(data.name, 2, 120)
+        && data.format in ['1:1', '4:5', '16:9', 'A4']
+        && data.width is int && data.width >= 400 && data.width <= 4000
+        && data.height is int && data.height >= 400 && data.height <= 4000
+        && data.backgroundType in ['preset', 'image', 'solid']
+        && isOptionalString(data, 'presetStyle', 64)
+        && isOptionalString(data, 'backgroundImageUrl', 2048)
+        && isNonEmptyString(data.backgroundColor, 3, 32)
+        && isNonEmptyString(data.accentColor, 3, 32)
+        && isOptionalString(data, 'secondaryColor', 32)
+        && isOptionalString(data, 'logoUrl', 2048)
+        && data.zones is map && data.zones.size() <= 20
+        && data.isDefault is bool
+        && data.archived is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isConsistentPublicationStatus(data) {
+      return !('publicationStatus' in data)
+        || (data.publicationStatus == 'published' && data.isPublished == true && data.isOpen == true)
+        || (data.publicationStatus == 'closed' && data.isPublished == true && data.isOpen == false)
+        || ((data.publicationStatus == 'draft' || data.publicationStatus == 'in_review')
+            && data.isPublished == false
+            && data.isOpen == false);
+    }
+
+    function isValidEdition(data, year) {
+      return data.keys().hasAll(['year', 'title', 'theme', 'baseVerseReference', 'baseVerseText', 'baseVerseTranslation', 'templateId', 'isPublished', 'isOpen', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['year', 'title', 'theme', 'baseVerseReference', 'baseVerseText', 'baseVerseTranslation', 'spiritualOrientation', 'campaignIntro', 'templateId', 'publicationStatus', 'officialPosterUrl', 'officialPosterPath', 'officialPosterName', 'isPublished', 'isOpen', 'startDate', 'endDate', 'createdAt', 'updatedAt', 'createdBy'])
+        && data.year == year
+        && isValidYear(data.year)
+        && isNonEmptyString(data.title, 3, 160)
+        && isNonEmptyString(data.theme, 3, 260)
+        && isNonEmptyString(data.baseVerseReference, 3, 100)
+        && isNonEmptyString(data.baseVerseText, 5, 1500)
+        && isNonEmptyString(data.baseVerseTranslation, 2, 80)
+        && isOptionalString(data, 'spiritualOrientation', 4000)
+        && isOptionalString(data, 'campaignIntro', 2000)
+        && isValidId(data.templateId)
+        && (!('publicationStatus' in data) || data.publicationStatus in ['draft', 'in_review', 'published', 'closed'])
+        && isOptionalString(data, 'officialPosterUrl', 2048)
+        && isOptionalString(data, 'officialPosterPath', 512)
+        && isOptionalString(data, 'officialPosterName', 160)
+        && data.isPublished is bool
+        && data.isOpen is bool
+        && isConsistentPublicationStatus(data)
+        && isOptionalString(data, 'startDate', 32)
+        && isOptionalString(data, 'endDate', 32)
+        && isOptionalString(data, 'createdBy', 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDrawPool(data) {
+      return data.keys().hasAll(['counts', 'totalAssigned', 'updatedAt'])
+        && data.keys().hasOnly(['counts', 'totalAssigned', 'lastEmailHash', 'lastVerseId', 'updatedAt'])
+        && data.counts is map && data.counts.size() <= 500
+        && data.totalAssigned is int && data.totalAssigned >= 0
+        && isOptionalString(data, 'lastEmailHash', 64)
+        && isOptionalString(data, 'lastVerseId', 128)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVerse(data, year) {
+      return data.keys().hasAll(['editionYear', 'reference', 'text', 'translation', 'status', 'source', 'assignedCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['editionYear', 'reference', 'text', 'translation', 'themeRelation', 'status', 'source', 'assignedCount', 'lastAssignedAt', 'createdAt', 'updatedAt', 'approvedBy'])
+        && data.editionYear == year
+        && isValidYear(data.editionYear)
+        && isNonEmptyString(data.reference, 3, 120)
+        && isNonEmptyString(data.text, 5, 1800)
+        && isNonEmptyString(data.translation, 2, 80)
+        && isOptionalString(data, 'themeRelation', 1000)
+        && data.status in ['pending', 'approved', 'rejected']
+        && data.source in ['manual', 'gemini', 'import']
+        && data.assignedCount is int && data.assignedCount >= 0
+        && (!('lastAssignedAt' in data) || data.lastAssignedAt is timestamp)
+        && isOptionalString(data, 'approvedBy', 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEmailLock(data, year) {
+      return data.keys().hasAll(['editionYear', 'createdAt'])
+        && data.keys().hasOnly(['editionYear', 'createdAt'])
+        && data.editionYear == year
+        && isValidYear(data.editionYear)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidRecoveryByCode(data, year) {
+      return data.keys().hasAll(['editionYear', 'personalToken', 'createdAt'])
+        && data.keys().hasOnly(['editionYear', 'personalToken', 'createdAt'])
+        && data.editionYear == year
+        && isValidYear(data.editionYear)
+        && isValidToken(data.personalToken)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidParticipant(data, year, emailHash) {
+      return data.keys().hasAll(['editionYear', 'emailHash', 'fullName', 'email', 'emailNormalized', 'verseId', 'verseReference', 'verseText', 'verseTranslation', 'personalToken', 'privacyAccepted', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['editionYear', 'emailHash', 'fullName', 'email', 'emailNormalized', 'verseId', 'verseReference', 'verseText', 'verseTranslation', 'personalToken', 'privacyAccepted', 'emailStatus', 'createdAt', 'updatedAt'])
+        && data.editionYear == year
+        && isValidYear(data.editionYear)
+        && data.emailHash == emailHash
+        && isValidHash(data.emailHash)
+        && isNonEmptyString(data.fullName, 2, 140)
+        && isValidEmail(data.email)
+        && isValidEmail(data.emailNormalized)
+        && isValidId(data.verseId)
+        && isNonEmptyString(data.verseReference, 3, 120)
+        && isNonEmptyString(data.verseText, 5, 1800)
+        && isNonEmptyString(data.verseTranslation, 2, 80)
+        && isValidToken(data.personalToken)
+        && data.privacyAccepted == true
+        && (!('emailStatus' in data) || data.emailStatus in ['pending', 'sent', 'failed'])
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPersonalLink(data, token) {
+      return data.keys().hasAll(['token', 'editionYear', 'participantId', 'fullName', 'editionTitle', 'theme', 'baseVerseReference', 'baseVerseText', 'verseId', 'verseReference', 'verseText', 'verseTranslation', 'templateId', 'motto', 'logoUrl', 'revoked', 'downloadCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['token', 'editionYear', 'participantId', 'fullName', 'editionTitle', 'theme', 'baseVerseReference', 'baseVerseText', 'verseId', 'verseReference', 'verseText', 'verseTranslation', 'templateId', 'motto', 'logoUrl', 'revoked', 'downloadCount', 'createdAt', 'updatedAt'])
+        && data.token == token
+        && isValidToken(data.token)
+        && isValidYear(data.editionYear)
+        && isValidHash(data.participantId)
+        && isNonEmptyString(data.fullName, 2, 140)
+        && isNonEmptyString(data.editionTitle, 3, 160)
+        && isNonEmptyString(data.theme, 3, 260)
+        && isNonEmptyString(data.baseVerseReference, 3, 100)
+        && isNonEmptyString(data.baseVerseText, 5, 1500)
+        && isValidId(data.verseId)
+        && isNonEmptyString(data.verseReference, 3, 120)
+        && isNonEmptyString(data.verseText, 5, 1800)
+        && isNonEmptyString(data.verseTranslation, 2, 80)
+        && isValidId(data.templateId)
+        && isNonEmptyString(data.motto, 2, 200)
+        && isNonEmptyString(data.logoUrl, 1, 2048)
+        && data.revoked is bool
+        && data.downloadCount is int && data.downloadCount >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDeletionRequest(data) {
+      return data.keys().hasAll(['editionYear', 'fullName', 'email', 'emailHash', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['editionYear', 'fullName', 'email', 'emailHash', 'reason', 'status', 'createdAt', 'updatedAt'])
+        && isValidYear(data.editionYear)
+        && isNonEmptyString(data.fullName, 2, 140)
+        && isValidEmail(data.email)
+        && isValidHash(data.emailHash)
+        && isOptionalString(data, 'reason', 1000)
+        && data.status in ['pending', 'completed', 'rejected']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // 4. COLLECTION RULES
+
+    // Connection test helper (read-only startup check)
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // Administrators (RBAC: SUPER_ADMIN & ADMIN)
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && isVerifiedUser() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid)
+        && isVerifiedUser()
+        && isValidAdminUser(incoming(), uid)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin()
+          || (isBootstrapSuperAdmin() && request.auth.uid == uid && incoming().role == 'SUPER_ADMIN' && incoming().active == true)
+          || (
+            request.auth.uid == uid
+            && incoming().email == request.auth.token.email
+            && incoming().active == true
+            && ('inviteHash' in incoming())
+            && exists(/databases/$(database)/documents/adminInvites/$(incoming().inviteHash))
+            && get(/databases/$(database)/documents/adminInvites/$(incoming().inviteHash)).data.email == request.auth.token.email
+            && get(/databases/$(database)/documents/adminInvites/$(incoming().inviteHash)).data.role == incoming().role
+            && !existsAfter(/databases/$(database)/documents/adminInvites/$(incoming().inviteHash))
+          )
+        );
+      allow update: if isValidId(uid)
+        && isSuperAdmin()
+        && isValidAdminUser(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'active', 'updatedAt']);
+      allow delete: if isValidId(uid) && isSuperAdmin() && request.auth.uid != uid;
+    }
+
+    // Pre-authorized Admin Invites
+    match /adminInvites/{emailHash} {
+      allow get: if isValidHash(emailHash) && (isSuperAdmin() || (isVerifiedUser() && resource.data.email == request.auth.token.email));
+      allow list: if isSuperAdmin();
+      allow create: if isValidHash(emailHash)
+        && isSuperAdmin()
+        && isValidAdminInvite(incoming(), emailHash)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidHash(emailHash)
+        && (isSuperAdmin() || (isVerifiedUser() && existing().email == request.auth.token.email));
+    }
+
+    // Global Institutional Settings (Official Logo, Motto, Privacy Policy)
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if isAdmin();
+      allow create: if isValidId(settingId)
+        && isAdmin()
+        && isValidGeneralSettings(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(settingId)
+        && isAdmin()
+        && isValidGeneralSettings(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['organizationName', 'motto', 'officialLogoUrl', 'defaultTranslation', 'privacyPolicyText', 'contactEmail', 'updatedAt', 'updatedBy']);
+      allow delete: if false;
+    }
+
+    // Poster Templates Library
+    match /templates/{templateId} {
+      allow get: if isValidId(templateId);
+      allow list: if resource.data.archived == false || isAdmin();
+      allow create: if isValidId(templateId)
+        && isAdmin()
+        && isValidPosterTemplate(incoming(), templateId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(templateId)
+        && isAdmin()
+        && isValidPosterTemplate(incoming(), templateId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'format', 'width', 'height', 'backgroundType', 'presetStyle', 'backgroundImageUrl', 'backgroundColor', 'accentColor', 'secondaryColor', 'logoUrl', 'zones', 'isDefault', 'archived', 'updatedAt']);
+      allow delete: if isValidId(templateId) && isSuperAdmin();
+    }
+
+    // Annual Editions
+    match /editions/{year} {
+      allow get: if isValidYear(year);
+      allow list: if resource.data.isPublished == true || isAdmin();
+      allow create: if isValidYear(year)
+        && isAdmin()
+        && isValidEdition(incoming(), year)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidYear(year)
+        && isAdmin()
+        && isValidEdition(incoming(), year)
+        && incoming().year == existing().year
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'theme', 'baseVerseReference', 'baseVerseText', 'baseVerseTranslation', 'spiritualOrientation', 'campaignIntro', 'templateId', 'publicationStatus', 'officialPosterUrl', 'officialPosterPath', 'officialPosterName', 'isPublished', 'isOpen', 'startDate', 'endDate', 'updatedAt']);
+      allow delete: if isValidYear(year) && isSuperAdmin();
+
+      // Atomic Draw Pool Coordination State
+      match /drawState/{stateId} {
+        allow get: if isValidYear(year) && stateId == 'pool' && (isAdmin() || isEditionOpen(year));
+        allow list: if isAdmin();
+        allow create: if isValidYear(year)
+          && stateId == 'pool'
+          && isAdmin()
+          && isValidDrawPool(incoming())
+          && incoming().updatedAt == request.time;
+        allow update: if isValidYear(year)
+          && stateId == 'pool'
+          && isValidDrawPool(incoming())
+          && incoming().updatedAt == request.time
+          && (
+            (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['counts', 'totalAssigned', 'lastEmailHash', 'lastVerseId', 'updatedAt']))
+            || (
+              isEditionOpen(year)
+              && incoming().diff(existing()).affectedKeys().hasOnly(['counts', 'totalAssigned', 'lastEmailHash', 'lastVerseId', 'updatedAt'])
+              && incoming().totalAssigned == existing().totalAssigned + 1
+              && incoming().counts.keys().hasAll(existing().counts.keys())
+              && incoming().counts.keys().hasOnly(existing().counts.keys())
+              && ('lastVerseId' in incoming())
+              && ('lastEmailHash' in incoming())
+              && isValidId(incoming().lastVerseId)
+              && isValidHash(incoming().lastEmailHash)
+              && incoming().lastVerseId in existing().counts
+              && incoming().counts[incoming().lastVerseId] == existing().counts[incoming().lastVerseId] + 1
+              && !exists(/databases/$(database)/documents/editions/$(year)/emailLocks/$(incoming().lastEmailHash))
+              && existsAfter(/databases/$(database)/documents/editions/$(year)/emailLocks/$(incoming().lastEmailHash))
+            )
+          );
+        allow delete: if isValidYear(year) && isSuperAdmin();
+      }
+
+      // Complementary Verses Library
+      match /verses/{verseId} {
+        allow get: if isValidYear(year) && isValidId(verseId) && (isAdmin() || resource.data.status == 'approved');
+        allow list: if isAdmin() || resource.data.status == 'approved';
+        allow create: if isValidYear(year)
+          && isValidId(verseId)
+          && isAdmin()
+          && isValidVerse(incoming(), year)
+          && exists(/databases/$(database)/documents/editions/$(year))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidYear(year)
+          && isValidId(verseId)
+          && isValidVerse(incoming(), year)
+          && incoming().editionYear == existing().editionYear
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['reference', 'text', 'translation', 'themeRelation', 'status', 'source', 'assignedCount', 'lastAssignedAt', 'approvedBy', 'updatedAt']))
+            || (
+              existing().status == 'approved'
+              && incoming().status == 'approved'
+              && incoming().diff(existing()).affectedKeys().hasOnly(['assignedCount', 'lastAssignedAt', 'updatedAt'])
+              && incoming().assignedCount == existing().assignedCount + 1
+              && incoming().lastAssignedAt == request.time
+              && getAfter(/databases/$(database)/documents/editions/$(year)/drawState/pool).data.lastVerseId == verseId
+              && getAfter(/databases/$(database)/documents/editions/$(year)/drawState/pool).data.counts[verseId] == incoming().assignedCount
+            )
+          );
+        allow delete: if isValidYear(year) && isValidId(verseId) && isAdmin();
+      }
+
+      // PII-Free Email Deduplication Locks
+      match /emailLocks/{emailHash} {
+        allow get: if isValidYear(year) && isValidHash(emailHash);
+        allow list: if isAdmin();
+        allow create: if isValidYear(year)
+          && isValidHash(emailHash)
+          && isValidEmailLock(incoming(), year)
+          && isEditionOpen(year)
+          && incoming().createdAt == request.time
+          && existsAfter(/databases/$(database)/documents/editions/$(year)/participants/$(emailHash));
+        allow update: if false;
+        allow delete: if isValidYear(year) && isValidHash(emailHash) && isAdmin();
+      }
+
+      // PII-Free Cryptographic Recovery Index (requires SHA-256 of year + email + personal code)
+      match /recoveryByCode/{recoveryHash} {
+        allow get: if isValidYear(year) && isValidHash(recoveryHash);
+        allow list: if false;
+        allow create: if isValidYear(year)
+          && isValidHash(recoveryHash)
+          && isValidRecoveryByCode(incoming(), year)
+          && isEditionOpen(year)
+          && incoming().createdAt == request.time
+          && existsAfter(/databases/$(database)/documents/personalLinks/$(incoming().personalToken));
+        allow update: if false;
+        allow delete: if isValidYear(year) && isValidHash(recoveryHash) && isAdmin();
+      }
+
+      // Strictly Private Participant Records (PII Isolated to Admins or Verified Email Owner via direct get)
+      match /participants/{emailHash} {
+        allow get: if isValidYear(year)
+          && isValidHash(emailHash)
+          && (
+            isAdmin()
+            || (isVerifiedUser() && resource.data.emailNormalized == request.auth.token.email.lower())
+          );
+        allow list: if isAdmin();
+        allow create: if isValidYear(year)
+          && isValidHash(emailHash)
+          && isValidParticipant(incoming(), year, emailHash)
+          && isEditionOpen(year)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && !exists(/databases/$(database)/documents/editions/$(year)/emailLocks/$(emailHash))
+          && existsAfter(/databases/$(database)/documents/editions/$(year)/emailLocks/$(emailHash))
+          && existsAfter(/databases/$(database)/documents/personalLinks/$(incoming().personalToken))
+          && get(/databases/$(database)/documents/editions/$(year)/verses/$(incoming().verseId)).data.status == 'approved';
+        allow update: if isValidYear(year)
+          && isValidHash(emailHash)
+          && isAdmin()
+          && isValidParticipant(incoming(), year, emailHash)
+          && incoming().editionYear == existing().editionYear
+          && incoming().emailHash == existing().emailHash
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['personalToken', 'fullName', 'updatedAt']);
+        allow delete: if isValidYear(year) && isValidHash(emailHash) && isAdmin();
+      }
+    }
+
+    // Unguessable Personal Result Links (PII-Free: No Email)
+    match /personalLinks/{token} {
+      allow get: if isValidToken(token) && (isAdmin() || resource.data.revoked == false);
+      allow list: if isAdmin();
+      allow create: if isValidToken(token)
+        && isValidPersonalLink(incoming(), token)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().downloadCount == 0
+        && (
+          isAdmin()
+          || (
+            isEditionOpen(incoming().editionYear)
+            && incoming().revoked == false
+            && getAfter(/databases/$(database)/documents/editions/$(incoming().editionYear)/participants/$(incoming().participantId)).data.personalToken == token
+          )
+        );
+      allow update: if isValidToken(token)
+        && isValidPersonalLink(incoming(), token)
+        && incoming().token == existing().token
+        && incoming().editionYear == existing().editionYear
+        && incoming().participantId == existing().participantId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['revoked', 'templateId', 'logoUrl', 'fullName', 'updatedAt']))
+          || (
+            existing().revoked == false
+            && incoming().revoked == false
+            && incoming().diff(existing()).affectedKeys().hasOnly(['downloadCount', 'updatedAt'])
+            && incoming().downloadCount == existing().downloadCount + 1
+          )
+        );
+      allow delete: if isValidToken(token) && isAdmin();
+    }
+
+    // GDPR / Privacy Deletion Requests
+    match /deletionRequests/{requestId} {
+      allow get: if isValidId(requestId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(requestId)
+        && isValidDeletionRequest(incoming())
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(requestId)
+        && isAdmin()
+        && isValidDeletionRequest(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isValidId(requestId) && isAdmin();
+    }
+  }
+}

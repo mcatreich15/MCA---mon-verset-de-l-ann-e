@@ -1,0 +1,52 @@
+rules_version = '2';
+
+// Firebase Storage Security Rules for MCA – Mon Verset de l'Année
+// Apply in Firebase Console > Storage > Rules to protect edition posters and institutional assets.
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Default deny
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedInVerified() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isValidEditionYear(year) {
+      return year.matches('^[0-9]{4}$');
+    }
+
+    function isValidOfficialPosterUpload() {
+      return request.resource != null
+        && request.resource.size > 0
+        && request.resource.size <= 8 * 1024 * 1024
+        && request.resource.contentType in ['image/png', 'image/jpeg', 'image/jpg'];
+    }
+
+    function isValidGraphicAssetUpload() {
+      return request.resource != null
+        && request.resource.size > 0
+        && request.resource.size <= 6 * 1024 * 1024
+        && request.resource.contentType in ['image/png', 'image/jpeg', 'image/webp'];
+    }
+
+    // Per-edition official campaign posters (isolated by year)
+    match /mca/editions/{year}/official-poster/{fileName} {
+      allow read: if isValidEditionYear(year);
+      allow create, update: if isSignedInVerified()
+        && isValidEditionYear(year)
+        && isValidOfficialPosterUpload();
+      allow delete: if isSignedInVerified() && isValidEditionYear(year);
+    }
+
+    // Institutional logo and template backgrounds
+    match /mca/{folder}/{fileName} {
+      allow read: if folder in ['logos', 'templates'];
+      allow create, update: if isSignedInVerified()
+        && folder in ['logos', 'templates']
+        && isValidGraphicAssetUpload();
+      allow delete: if isSignedInVerified() && folder in ['logos', 'templates'];
+    }
+  }
+}

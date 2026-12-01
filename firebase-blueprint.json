@@ -1,0 +1,272 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authenticated MCA administrator with role-based access control (SUPER_ADMIN or ADMIN).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "minLength": 5, "maxLength": 254 },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["SUPER_ADMIN", "ADMIN"] },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "inviteHash": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$" }
+      },
+      "required": ["uid", "email", "displayName", "role", "active", "createdAt", "updatedAt"]
+    },
+    "AdminInvite": {
+      "title": "AdminInvite",
+      "description": "Pre-authorized invitation for a new MCA administrator indexed by email SHA-256 hash.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "minLength": 5, "maxLength": 254 },
+        "emailHash": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$" },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["SUPER_ADMIN", "ADMIN"] },
+        "invitedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "emailHash", "displayName", "role", "invitedBy", "createdAt"]
+    },
+    "GeneralSettings": {
+      "title": "GeneralSettings",
+      "description": "Global institutional configuration for MCA including official logo path and motto.",
+      "type": "object",
+      "properties": {
+        "organizationName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "motto": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "officialLogoUrl": { "type": "string", "minLength": 1, "maxLength": 2048 },
+        "defaultTranslation": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "privacyPolicyText": { "type": "string", "minLength": 20, "maxLength": 10000 },
+        "contactEmail": { "type": "string", "maxLength": 254 },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["organizationName", "motto", "officialLogoUrl", "defaultTranslation", "privacyPolicyText", "updatedAt"]
+    },
+    "PosterTemplate": {
+      "title": "PosterTemplate",
+      "description": "Customizable poster template with independent dynamic text and logo zones.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "format": { "type": "string", "enum": ["1:1", "4:5", "16:9", "A4"] },
+        "width": { "type": "integer" },
+        "height": { "type": "integer" },
+        "backgroundType": { "type": "string", "enum": ["preset", "image", "solid"] },
+        "presetStyle": { "type": "string", "maxLength": 64 },
+        "backgroundImageUrl": { "type": "string", "maxLength": 2048 },
+        "backgroundColor": { "type": "string", "maxLength": 32 },
+        "accentColor": { "type": "string", "maxLength": 32 },
+        "secondaryColor": { "type": "string", "maxLength": 32 },
+        "logoUrl": { "type": "string", "maxLength": 2048 },
+        "zones": { "type": "object" },
+        "isDefault": { "type": "boolean" },
+        "archived": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "format", "width", "height", "backgroundType", "backgroundColor", "accentColor", "zones", "isDefault", "archived", "createdAt", "updatedAt"]
+    },
+    "Edition": {
+      "title": "Edition",
+      "description": "Annual MCA Bible verse campaign edition (e.g., 2026, 2027).",
+      "type": "object",
+      "properties": {
+        "year": { "type": "string", "minLength": 4, "maxLength": 4, "pattern": "^[0-9]{4}$" },
+        "title": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "theme": { "type": "string", "minLength": 3, "maxLength": 260 },
+        "baseVerseReference": { "type": "string", "minLength": 3, "maxLength": 100 },
+        "baseVerseText": { "type": "string", "minLength": 5, "maxLength": 1500 },
+        "baseVerseTranslation": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "spiritualOrientation": { "type": "string", "maxLength": 4000 },
+        "campaignIntro": { "type": "string", "maxLength": 2000 },
+        "templateId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "publicationStatus": { "type": "string", "enum": ["draft", "in_review", "published", "closed"] },
+        "officialPosterUrl": { "type": "string", "maxLength": 2048 },
+        "officialPosterPath": { "type": "string", "maxLength": 512 },
+        "officialPosterName": { "type": "string", "maxLength": 160 },
+        "isPublished": { "type": "boolean" },
+        "isOpen": { "type": "boolean" },
+        "startDate": { "type": "string", "maxLength": 32 },
+        "endDate": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["year", "title", "theme", "baseVerseReference", "baseVerseText", "baseVerseTranslation", "templateId", "isPublished", "isOpen", "createdAt", "updatedAt"]
+    },
+    "DrawPool": {
+      "title": "DrawPool",
+      "description": "Atomic coordination document tracking approved verse assignment counts for 2-phase balanced draws.",
+      "type": "object",
+      "properties": {
+        "counts": { "type": "object" },
+        "totalAssigned": { "type": "integer" },
+        "lastEmailHash": { "type": "string", "maxLength": 64 },
+        "lastVerseId": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["counts", "totalAssigned", "updatedAt"]
+    },
+    "Verse": {
+      "title": "Verse",
+      "description": "Complementary individual Bible verse for an edition, curated manually or proposed by Gemini.",
+      "type": "object",
+      "properties": {
+        "editionYear": { "type": "string", "minLength": 4, "maxLength": 4, "pattern": "^[0-9]{4}$" },
+        "reference": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "text": { "type": "string", "minLength": 5, "maxLength": 1800 },
+        "translation": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "themeRelation": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "source": { "type": "string", "enum": ["manual", "gemini", "import"] },
+        "assignedCount": { "type": "integer" },
+        "lastAssignedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "approvedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["editionYear", "reference", "text", "translation", "status", "source", "assignedCount", "createdAt", "updatedAt"]
+    },
+    "EmailLock": {
+      "title": "EmailLock",
+      "description": "PII-free deduplication lock indexed by normalized email SHA-256 hash per edition.",
+      "type": "object",
+      "properties": {
+        "editionYear": { "type": "string", "minLength": 4, "maxLength": 4, "pattern": "^[0-9]{4}$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["editionYear", "createdAt"]
+    },
+    "RecoveryByCode": {
+      "title": "RecoveryByCode",
+      "description": "PII-free recovery lookup indexed by SHA-256(year + normalizedEmail + personalRecoveryCode) returning only the personalToken.",
+      "type": "object",
+      "properties": {
+        "editionYear": { "type": "string", "minLength": 4, "maxLength": 4, "pattern": "^[0-9]{4}$" },
+        "personalToken": { "type": "string", "minLength": 32, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["editionYear", "personalToken", "createdAt"]
+    },
+    "Participant": {
+      "title": "Participant",
+      "description": "Private participant registration record (email kept solely for identification and duplicate prevention, never for sending emails).",
+      "type": "object",
+      "properties": {
+        "editionYear": { "type": "string", "minLength": 4, "maxLength": 4, "pattern": "^[0-9]{4}$" },
+        "emailHash": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$" },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "email": { "type": "string", "format": "email", "minLength": 5, "maxLength": 254 },
+        "emailNormalized": { "type": "string", "format": "email", "minLength": 5, "maxLength": 254 },
+        "verseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "verseReference": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "verseText": { "type": "string", "minLength": 5, "maxLength": 1800 },
+        "verseTranslation": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "personalToken": { "type": "string", "minLength": 32, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "privacyAccepted": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["editionYear", "emailHash", "fullName", "email", "emailNormalized", "verseId", "verseReference", "verseText", "verseTranslation", "personalToken", "privacyAccepted", "createdAt", "updatedAt"]
+    },
+    "PersonalLink": {
+      "title": "PersonalLink",
+      "description": "PII-free unguessable token record granting access exclusively to one participant's verse poster.",
+      "type": "object",
+      "properties": {
+        "token": { "type": "string", "minLength": 32, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "editionYear": { "type": "string", "minLength": 4, "maxLength": 4, "pattern": "^[0-9]{4}$" },
+        "participantId": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$" },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "editionTitle": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "theme": { "type": "string", "minLength": 3, "maxLength": 260 },
+        "baseVerseReference": { "type": "string", "minLength": 3, "maxLength": 100 },
+        "baseVerseText": { "type": "string", "minLength": 5, "maxLength": 1500 },
+        "verseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "verseReference": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "verseText": { "type": "string", "minLength": 5, "maxLength": 1800 },
+        "verseTranslation": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "templateId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "motto": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "logoUrl": { "type": "string", "minLength": 1, "maxLength": 2048 },
+        "revoked": { "type": "boolean" },
+        "downloadCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["token", "editionYear", "participantId", "fullName", "editionTitle", "theme", "baseVerseReference", "baseVerseText", "verseId", "verseReference", "verseText", "verseTranslation", "templateId", "motto", "logoUrl", "revoked", "downloadCount", "createdAt", "updatedAt"]
+    },
+    "DeletionRequest": {
+      "title": "DeletionRequest",
+      "description": "GDPR / personal data deletion request submitted by a participant.",
+      "type": "object",
+      "properties": {
+        "editionYear": { "type": "string", "minLength": 4, "maxLength": 4, "pattern": "^[0-9]{4}$" },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "email": { "type": "string", "format": "email", "minLength": 5, "maxLength": 254 },
+        "emailHash": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$" },
+        "reason": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["pending", "completed", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["editionYear", "fullName", "email", "emailHash", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Authorized MCA administrators (SUPER_ADMIN and ADMIN)."
+    },
+    "/adminInvites/{emailHash}": {
+      "schema": { "$ref": "#/entities/AdminInvite" },
+      "description": "Pre-authorized admin invitations managed exclusively by SUPER_ADMIN."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/GeneralSettings" },
+      "description": "Global institutional configuration (logo, motto, privacy policy)."
+    },
+    "/templates/{templateId}": {
+      "schema": { "$ref": "#/entities/PosterTemplate" },
+      "description": "Library of customizable Canvas poster templates across editions."
+    },
+    "/editions/{year}": {
+      "schema": { "$ref": "#/entities/Edition" },
+      "description": "Annual campaign editions indexed by 4-digit year."
+    },
+    "/editions/{year}/drawState/{stateId}": {
+      "schema": { "$ref": "#/entities/DrawPool" },
+      "description": "Transactional pool state guaranteeing atomic 2-phase balanced verse draws."
+    },
+    "/editions/{year}/verses/{verseId}": {
+      "schema": { "$ref": "#/entities/Verse" },
+      "description": "Complementary individual verses per edition with approval workflow."
+    },
+    "/editions/{year}/emailLocks/{emailHash}": {
+      "schema": { "$ref": "#/entities/EmailLock" },
+      "description": "PII-free deduplication lock preventing duplicate registrations per edition."
+    },
+    "/editions/{year}/recoveryByCode/{recoveryHash}": {
+      "schema": { "$ref": "#/entities/RecoveryByCode" },
+      "description": "PII-free cryptographic recovery index requiring exact edition year, normalized email, and participant personal secret code."
+    },
+    "/editions/{year}/participants/{emailHash}": {
+      "schema": { "$ref": "#/entities/Participant" },
+      "description": "Private participant records (PII accessible only to authenticated admins or the verified email owner via direct get)."
+    },
+    "/personalLinks/{token}": {
+      "schema": { "$ref": "#/entities/PersonalLink" },
+      "description": "Unguessable personal links displaying a single participant's verse poster without exposing email."
+    },
+    "/deletionRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/DeletionRequest" },
+      "description": "Personal data deletion requests."
+    }
+  }
+}
